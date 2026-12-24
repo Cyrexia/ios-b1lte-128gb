@@ -1,11 +1,13 @@
 #!/bin/bash
 # check-device.sh — Vérifie l'état du téléphone avant toute opération de flash
 # Téléphone cible : Galaxy S10 SM-G973F, série <SERIAL>, en TWRP
+# Taille de userdata : B2L_USERDATA_BYTES (config/local/env), sinon celle du S10 512 Go.
 
 set -euo pipefail
 
-ADB="${ADB:-$HOME/Developer/android/platform-tools/adb}${B2L_SERIAL:+ -s $B2L_SERIAL}"
+adb="${ADB:-$HOME/Developer/android/platform-tools/adb}${B2L_SERIAL:+ -s $B2L_SERIAL}"
 EXPECTED_MODEL="SM-G973F"
+USERDATA_BYTES="${B2L_USERDATA_BYTES:-499641200640}"
 
 echo "=== Vérification du téléphone (check-device.sh) ==="
 echo ""
@@ -21,10 +23,10 @@ fi
 echo "   OK : téléphone en TWRP"
 
 # 2. Root
-UID=$($adb shell id -u 2>/dev/null </dev/null | tr -d '\r' || echo "?")
-echo "-> UID sur le téléphone : $UID"
-if [ "$UID" != "0" ]; then
-  echo "ERREUR : le téléphone n'est pas root (uid=$UID)"
+PHONE_UID=$($adb shell id -u 2>/dev/null </dev/null | tr -d '\r' || echo "?")
+echo "-> UID sur le téléphone : $PHONE_UID"
+if [ "$PHONE_UID" != "0" ]; then
+  echo "ERREUR : le téléphone n'est pas root (uid=$PHONE_UID)"
   exit 1
 fi
 echo "   OK : root (uid=0)"
@@ -41,14 +43,14 @@ echo "   OK : modèle $EXPECTED_MODEL confirmé"
 # 4. Partitions cibles et leurs blocs
 echo ""
 echo "=== Partitions cibles ==="
-for entry in "boot:sda14:57671680" "system:sda25:7340032000" "userdata:sda34:499641200640"; do
+for entry in "boot:sda14:57671680" "system:sda25:7340032000" "userdata:sda34:$USERDATA_BYTES"; do
   name="${entry%%:*}"
   rest="${entry#*:}"
-  blk="${rest%%:*}"
+  blk="/dev/block/${rest%%:*}"
   size="${rest##*:}"
   dev=$($adb shell readlink -f /dev/block/by-name/$name 2>/dev/null </dev/null | tr -d '\r' || echo "?")
   actual=$($adb shell blockdev --getsize64 $dev 2>/dev/null </dev/null | tr -d '\r' || echo "?")
-  mounted=$(adb shell "grep -q '^$dev ' /proc/mounts && echo MONTÉ || echo libre" </dev/null 2>/dev/null | tr -d '\r')
+  mounted=$($adb shell "grep -q '^$dev ' /proc/mounts && echo MONTÉ || echo libre" </dev/null 2>/dev/null | tr -d '\r')
   echo "  $name -> $dev (attendu $blk) | taille: $actual (attendu $size) | $mounted"
   if [ "$dev" != "$blk" ]; then
     echo "   ERREUR : $name ne pointe pas vers $blk"
@@ -56,6 +58,11 @@ for entry in "boot:sda14:57671680" "system:sda25:7340032000" "userdata:sda34:499
   fi
   if [ "$actual" != "$size" ]; then
     echo "   ERREUR : taille de $name incorrecte ($actual != $size)"
+    if [ "$name" = userdata ]; then
+      echo "   -> Si c'est bien la taille de TON userdata (S10 128 Go par exemple), mets dans config/local/env :"
+      echo "      B2L_USERDATA_BYTES=$actual"
+      echo "      puis recharge-le : set -a; . config/local/env; set +a"
+    fi
     exit 1
   fi
 done

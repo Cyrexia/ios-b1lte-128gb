@@ -3,7 +3,8 @@
 # Resumable: a chunk whose on-device bytes already match is skipped.
 #
 #   flash-chunked.sh IMAGE BY-NAME EXPECTED_BLOCK EXPECTED_PARTITION_BYTES
-#   e.g. flash-chunked.sh ios26-userdata.hfs.img userdata /dev/block/sda34 499641200640
+#   e.g. flash-chunked.sh ios26-userdata.hfs.img userdata /dev/block/sda34 "${B2L_USERDATA_BYTES:-499641200640}"
+#   (499641200640 is the 512 GB S10; on a 128 GB S10 pass your own size, see config/local.env.example)
 set -euo pipefail
 image=$1 name=$2 block=$3 partition_bytes=$4
 adb="${ADB:-adb} -s ${B2L_SERIAL:?set B2L_SERIAL (config/local.env.example)}"
